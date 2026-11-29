@@ -124,3 +124,8 @@ body.lpPicking #viewport{inset:var(--lp-picker-top,180px) 12px var(--lp-picker-b
 .lpAvancePasos button.lpPasoListo[aria-pressed=true]{background:#1a7f37;border-color:#1a7f37;color:#fff}
 .lpAvanceMensaje{min-height:1.2em;font-size:13px;margin:8px 0}
 .lpAvanceHoja footer{display:flex;justify-content:space-between;gap:8px}.lpAvanceHoja footer button{min-height:44px;padding:8px 14px}
+.lpAvanceResumen{font-size:12px;margin:8px 0 6px}
+.lpAvanceCierre{display:grid;grid-template-columns:1fr 1fr;gap:6px}.lpAvanceCierre button{min-height:44px;font-weight:700;border:1px solid #1b2a56;background:#fff;color:#000}
+.lpAvanceCierre [data-cumplida]:not(:disabled){background:#1a7f37;border-color:#1a7f37;color:#fff}
+.lpAvanceCierre button:disabled{opacity:.45}
+.lpAvanceCausa{display:grid;gap:6px;margin-top:8px;padding:8px;border-left:3px solid #c21f1f;background:#fff}.lpAvanceCausa label{display:grid;gap:3px;font-size:13px;font-weight:600}.lpAvanceCausa select,.lpAvanceCausa textarea{font-size:15px;min-height:40px}

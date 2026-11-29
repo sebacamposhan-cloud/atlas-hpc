@@ -81,6 +81,12 @@ export async function recordRoomProgress(activityId,roomId,percent,date){
  const previous=values.sustituye&&a.ejecuciones.find(e=>e.id===values.sustituye);if(!values.cantidad&&!percent&&!previous)return a;
  const next=C.recordExecution(a,values,data.asistencias,data.restricciones,actor);await commitWorkflow([op('actividades',next)],{action:'execution',actor});return next;
 }
+export async function closeFromPlan(activityId,result,values={}){
+ const actor=authenticatedActor('verify'),data=await readWorkflow();let a=find(data,activityId);const steps=[];
+ if(result==='Cumplida')for(const e of C.activeExecutions(a).filter(e=>e.validacion?.estado!=='Validada')){a=C.validateExecution(a,e.id,{ubicacion:true,cantidad:true,restricciones:true,nota:'Verificado en el plano al marcar la actividad como cumplida'},actor);steps.push(a);}
+ const next=C.reviewActivity(a,result,values,data,actor);steps.push(next);
+ for(const step of steps)await commitWorkflow([op('actividades',step)],{action:'verify',actor});return next;
+}
 export async function verifyExecution(activityId,entryId,values){const actor=authenticatedActor('verify'),data=await readWorkflow(),next=C.validateExecution(find(data,activityId),entryId,values,actor);await commitWorkflow([op('actividades',next)],{action:'verify',actor});return next;}
 export async function review(activityId,result,values){const actor=authenticatedActor('verify'),data=await readWorkflow(),next=C.reviewActivity(find(data,activityId),result,values,data,actor);await commitWorkflow([op('actividades',next)],{action:'verify',actor});return next;}
 export async function reprogram(activityId,dates){

@@ -39,6 +39,33 @@ check('Otro recinto suma aparte y nunca pasa lo comprometido', () => {
 check('Asistencia vinculada sigue validándose si se informa', () => {
   assert.throws(() => C.recordExecution(a, {...C.planProgressValues(a, 'r2', 1, '2026-11-20'), asistenciaIds: ['no-existe']}, [], [], actor), /asistencia/);
 });
+const cerrar = (act, result, values, today) => {
+  for (const e of C.activeExecutions(act).filter(e => e.validacion?.estado !== 'Validada')) act = C.validateExecution(act, e.id, {ubicacion: true, cantidad: true, restricciones: true, nota: 'Verificado en el plano'}, actor);
+  return {verificada: act, cerrada: C.reviewActivity(act, result, values, {restricciones: [], evidencias: []}, actor, {today})};
+};
+check('Un recinto con dos identificadores en el plano se reconoce por su código', () => {
+  const alias = C.publishWeek([C.createDraft({...values, recintos: [...values.recintos, {id: 'r1-dup', code: 'R-01'}], alcances: [...room('r1', 'R-01', 1), {...room('r1-dup', 'R-01', 1)[0], id: 'r1-dup-s0'}, ...room('r2', 'R-02', 1)]}, actor)], '2026-W47', 'N02', actor).activities[0];
+  assert.equal(C.roomShare(alias, 'R-01'), 5); assert.equal(C.roomScopes(alias, 'R-01').length, 2);
+  const marcada = marcar(alias, 'R-01', 100); assert.equal(C.roomProgress(marcada, 'R-01'), 1); assert.equal(C.executed(marcada), 5);
+  assert.deepEqual(C.roomsDone(marcada), {total: 2, completos: 1});
+});
+check('«Cumplida» desde el plano sin foto: verifica los avances y sube el PPC', () => {
+  assert.deepEqual(C.roomsDone(a), {total: 2, completos: 2});
+  const {cerrada} = cerrar(a, 'Cumplida', {nota: 'Cumplida marcada en el plano'}, '2026-11-29');
+  assert.equal(cerrada.verificacion.resultado, 'Cumplida');
+  const tablero = C.executive({actividades: [cerrada], asistencias: [], restricciones: [], evidencias: [], semanas: [], reuniones: []}, {semana: cerrada.semana});
+  assert.equal(tablero.ppc, 100);
+});
+check('«Cumplida» con un recinto incompleto no procede y no deja nada a medias', () => {
+  const parcial = marcar(emision.activities[0], 'r1', 100);
+  assert.throws(() => cerrar(parcial, 'Cumplida', {}, '2026-11-29'), /100 %|sin verificar/);
+});
+check('«No cumplida» solo pasado el término y con causa', () => {
+  const abierta = emision.activities[0];
+  assert.throws(() => C.reviewActivity(abierta, 'Incumplida', {causa: C.CAUSAS[2], nota: 'Faltó material'}, {restricciones: [], evidencias: []}, actor, {today: '2026-11-19'}), /plazo/);
+  const no = C.reviewActivity(abierta, 'Incumplida', {causa: C.CAUSAS[2], nota: 'Faltó material'}, {restricciones: [], evidencias: []}, actor, {today: '2026-11-29'});
+  assert.equal(no.verificacion.resultado, 'Incumplida'); assert.equal(no.verificacion.causa, C.CAUSAS[2]);
+});
 check('Un recinto fuera de la actividad se rechaza', () => { assert.throws(() => C.planProgressValues(a, 'r9', 0.5, '2026-11-20'), /no es parte/); });
 
 if (process.env.PGLITE_MODULE) {
@@ -58,6 +85,16 @@ if (process.env.PGLITE_MODULE) {
     const guardada = (await cloud.rows()).find(r => r.id === d.id).data;
     assert.equal(C.executed(guardada), 6.25); assert.equal(C.roomProgress(guardada, 'r1'), 0.25);
     tests++; console.log('✓ SQL real (PGlite): publicar y marcar 50 → 100 → 25 % sin asistencia');
+    p = C.recordExecution(p, C.planProgressValues(p, 'r1', 1, '2026-11-20'), [], [], QA_ACTOR);
+    await cloud.rpc(requestFor('execution', [{table: 'actividades', id: p.id, data: p, expectedRemote: version}])); version++;
+    for (const e of C.activeExecutions(p).filter(e => e.validacion?.estado !== 'Validada')) {
+      p = C.validateExecution(p, e.id, {ubicacion: true, cantidad: true, restricciones: true, nota: 'Verificado en el plano'}, QA_ACTOR);
+      await cloud.rpc(requestFor('verify', [{table: 'actividades', id: p.id, data: p, expectedRemote: version}])); version++;
+    }
+    p = C.reviewActivity(p, 'Cumplida', {nota: 'Cumplida marcada en el plano'}, {restricciones: [], evidencias: []}, QA_ACTOR, {today: '2026-11-29'});
+    await cloud.rpc(requestFor('verify', [{table: 'actividades', id: p.id, data: p, expectedRemote: version}]));
+    assert.equal((await cloud.rows()).find(r => r.id === d.id).data.verificacion.resultado, 'Cumplida');
+    tests++; console.log('✓ SQL real (PGlite): Cumplida desde el plano sin foto de evidencia');
   } finally { await cloud.close(); }
 } else console.log('(SQL omitido: falta PGLITE_MODULE)');
 console.log('Avance en el plano: ' + tests + ' comprobaciones aprobadas');

@@ -181,12 +181,17 @@ export function validateExecution(a,entryId,values,actor,{at=now()}={}){
 }
 // Avance marcado en el plano (Last Planner): la cantidad comprometida se reparte por igual entre los recintos de la
 // actividad y, dentro de cada recinto, entre sus superficies. El % del recinto es el menor de sus superficies.
-export function roomShare(a,roomId){const rooms=[...new Set(a.alcances.map(s=>s.roomId))];return rooms.includes(roomId)?a.cantidad/rooms.length:0;}
-export function roomProgress(a,roomId,options={}){const scopes=a.alcances.filter(s=>s.roomId===roomId);return scopes.length?Math.min(...scopes.map(s=>scopeProgress(a,s.id,options).avance)):0;}
+// key: código del recinto (o su identificador). El plano puede tener varios identificadores para un mismo recinto.
+const roomKey=s=>s.code||s.roomId,inRoom=(s,key)=>s.code===key||s.roomId===key;
+export const roomScopes=(a,key)=>a.alcances.filter(s=>inRoom(s,key));
+export function roomShare(a,key){const rooms=[...new Set(a.alcances.map(roomKey))];return a.alcances.some(s=>inRoom(s,key))?a.cantidad/rooms.length:0;}
+export function roomProgress(a,key,options={}){const scopes=roomScopes(a,key);return scopes.length?Math.min(...scopes.map(s=>scopeProgress(a,s.id,options).avance)):0;}
+// Recintos de la actividad y cuántos están al 100 % (para habilitar «Cumplida» desde el plano).
+export function roomsDone(a){const keys=[...new Set(a.alcances.map(roomKey))];return {total:keys.length,completos:keys.filter(k=>roomProgress(a,k)>=1-EPS).length};}
 // Registro de avance de un recinto marcado en el plano. Un nuevo % de ese recinto reemplaza al marcado antes desde el
 // plano (sustituye), así el avance también puede bajar; los registros del formulario se conservan.
 export function planProgressValues(a,roomId,avance,date){
- const scopes=a.alcances.filter(s=>s.roomId===roomId);if(!scopes.length)fail('El recinto no es parte de esta actividad.');
+ const scopes=roomScopes(a,roomId);if(!scopes.length)fail('El recinto no es parte de esta actividad.');
  if(!(avance>=0&&avance<=1))fail('El avance va de 0 a 100 %.');if(!esFecha(date))fail('Fecha de avance no válida.');
  const previous=activeExecutions(a).filter(e=>e.origen==='plano'&&e.validacion?.estado!=='Validada'&&e.alcances.length&&e.alcances.every(x=>scopes.some(s=>s.id===x.scopeId))).at(-1);
  const others=activeExecutions(a).filter(e=>e!==previous),per=roomShare(a,roomId)/scopes.length,round=v=>Math.round(v*1e6)/1e6;
@@ -215,7 +220,6 @@ export function reviewActivity(a,result,values,data,actor,{at=now(),today=isoTod
  if(result==='Cumplida'){
   if(!original.inicioPlan||!original.finPlan||quantity+EPS<original.cantidad||entries.some(e=>e.validacion?.estado!=='Validada'||e.inicioReal<original.inicioPlan||e.finReal>original.finPlan))fail('El compromiso no está ejecutado y verificado al 100 % dentro de su plazo original.');
   if(original.alcances.some(s=>scopeProgress(a,s.id,{verified:true}).avance<1-EPS)||blockers(a,data.restricciones).some(r=>r.critica))fail('Quedan superficies o restricciones críticas sin verificar.');
-  if(!data.evidencias.some(e=>e.activityId===a.id))fail('Adjunta evidencia real antes de validar el cumplimiento.');
  }
  if(result==='Incumplida'&&(!CAUSAS.includes(values.causa)||!text(values.nota,2000)))fail('Indica una causa principal y su explicación.');
  const verification={resultado:result,at,autor:actor.email,actor:actor.id,causa:result==='Incumplida'?values.causa:null,causas:result==='Incumplida'?[...new Set([values.causa,...(values.causas||[])])]:[],nota:values.nota||'',cantidadValidada:quantity,corte:original.finPlan};

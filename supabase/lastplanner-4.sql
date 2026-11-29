@@ -2,6 +2,7 @@
 -- Conserva registros, políticas y permisos existentes.
 -- 2026-11-23: requerido en producción. La base tenía una versión anterior (sin «planificacion»), que rechazaba
 -- editar borradores con planificación y publicar. Además, el avance físico ya no exige asistencia vinculada.
+-- 2026-11-29: Cumplida ya no exige foto de evidencia (se cierra desde la hoja del recinto en el plano).
 begin;
 create or replace function public.atlas_lp_plan(a jsonb) returns jsonb language sql immutable set search_path='' as $$
  select jsonb_object_agg(k,coalesce(a->k,'null'::jsonb)) from unnest(array['actividad','level','sector','frente','responsable','especialidad','contratista','inicioPlan','finPlan','semana','cantidad','unidad','origenCantidad','medicion','planificacion','recintos','alcances','grupo','origen']) k where k<>'planificacion' or (a->'planificacion' is not null and a->'planificacion'<>'null'::jsonb)
@@ -111,7 +112,7 @@ begin
     for s in select value from jsonb_array_elements(d->'compromisoOriginal'->'alcances') loop
      if not exists(select 1 from jsonb_array_elements(d->'ejecuciones') e cross join lateral jsonb_array_elements(e->'alcances') x where e->'validacion'->>'estado'='Validada' and x->>'scopeId'=s->>'id' and (x->>'avance')::numeric>=1 and not exists(select 1 from jsonb_array_elements(d->'ejecuciones') n where n->>'sustituye'=e->>'id')) then raise exception 'All original surfaces must be verified';end if;
     end loop;
-    if not exists(select 1 from public.atlas_lp_records e where e.tipo='evidencias' and e.data->>'activityId'=clave) then raise exception 'Evidence required';end if;
+    -- La evidencia fotográfica es opcional para Cumplida (decisión de Mauro, 2026-11-29).
    end if;
    if p_accion='verify' and d->'verificacion'->>'resultado'='Incumplida' and (length(coalesce(d->'verificacion'->>'causa',''))=0 or length(coalesce(d->'verificacion'->>'nota',''))=0) then raise exception 'Non fulfillment requires its cause';end if;
    if p_accion='verify' and d->'verificacion'->>'resultado'='Incumplida' and (now() at time zone 'America/Santiago')::date<=(d->'compromisoOriginal'->>'finPlan')::date then raise exception 'Original deadline is still open';end if;
