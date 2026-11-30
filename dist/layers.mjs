@@ -30,6 +30,11 @@ export function tonoOscuro(color,f=.45){const m=/^#?([0-9a-f]{6})$/i.exec(String
 export const OPACIDAD=.85,OPACIDAD_NEUTRA=.35;
 export const OPACIDAD_FILTRO=OPACIDAD;
 export function esNeutro(color){const m=/^#?([0-9a-f]{6})$/i.exec(String(color||''));if(!m)return false;const n=parseInt(m[1],16),r=(n>>16)&255,g=(n>>8)&255,b=n&255,max=Math.max(r,g,b),min=Math.min(r,g,b);return max-min<24;}
+// Con un filtro aplicado, un gris («Pendiente de identificación», «No aplica», un color personal gris) o un color casi negro
+// pintado fuerte sobre el plano queda como una mancha gris ilegible. Esos colores se reemplazan (workspace.mjs).
+export function colorIlegible(color){const m=/^#?([0-9a-f]{6})$/i.exec(String(color||''));if(!m)return true;const n=parseInt(m[1],16),[r,g,b]=[(n>>16)&255,(n>>8)&255,n&255].map(v=>v/255);return esNeutro(color)||.2126*r+.7152*g+.0722*b<.12;}
+// Reemplazo: el primer color de la paleta que no está en usados (Set en minúsculas); si están todos, uno fijo por la clave.
+export function colorLegible(key,usados=new Set()){const libre=PALETA.find(c=>!usados.has(c.toLowerCase()));if(libre)return libre;let h=0;for(const c of String(key))h=(h*31+c.charCodeAt(0))>>>0;return PALETA[h%PALETA.length];}
 export function categoryAppearance(type,key,custom={}){
  const color=categoryColor(type,key,custom),personal=/^#[0-9a-f]{6}$/i.test(custom[type+'|'+key]||'');
  return {color,fill:color,pattern:null,kind:personal?'custom':'consultation',opacity:esNeutro(color)?OPACIDAD_NEUTRA:OPACIDAD,blend:'normal'};

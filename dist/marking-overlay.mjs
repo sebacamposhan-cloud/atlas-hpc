@@ -90,7 +90,8 @@ export function dibujarRotulo(g, ancho, alto, piso, leyenda, u = Math.min(ancho,
   columnas.forEach((col, c) => {
     col.forEach((nombre, i) => {
       const y = medio - filas * linea / 2 + linea * (i + .5), e = leyenda[c * porColumna + i];
-      g.fillStyle = e.color; g.fillRect(x, y - caja / 2, caja, caja); g.strokeStyle = '#000000'; g.strokeRect(x, y - caja / 2, caja, caja);
+      if (e.contorno) { g.save(); g.fillStyle = '#ffffff'; g.fillRect(x, y - caja / 2, caja, caja); g.strokeStyle = e.color; g.lineWidth = .35 * u; g.strokeRect(x + .175 * u, y - caja / 2 + .175 * u, caja - .35 * u, caja - .35 * u); g.restore(); }
+      else { g.fillStyle = e.color; g.fillRect(x, y - caja / 2, caja, caja); g.strokeStyle = '#000000'; g.strokeRect(x, y - caja / 2, caja, caja); }
       g.fillStyle = '#000000'; g.fillText(nombre, x + caja + .8 * u, y);
     });
     x += anchos[c] + pad;
@@ -108,14 +109,30 @@ export async function paginasProyecto(pdf, PDFLib, info, pie = {}) {
   const marca = tinta('#1b2a56'), negro = rgb(0, 0, 0), gris = rgb(.35, .35, .35), regla = rgb(.55, .55, .55);
   const cabe = (texto, ancho, size, font = normal) => { let t = limpio(texto); if (font.widthOfTextAtSize(t, size) <= ancho) return t; while (t.length > 1 && font.widthOfTextAtSize(t + '...', size) > ancho) t = t.slice(0, -1); return t.trimEnd() + '...'; };
   const partir = (texto, ancho, size, font = normal) => { const lineas = []; let l = ''; for (const p of limpio(texto).split(' ')) { if (l && font.widthOfTextAtSize(l + ' ' + p, size) > ancho) { lineas.push(l); l = p; } else l += (l ? ' ' : '') + p; } if (l) lineas.push(l); return lineas; };
-  const muestra = (p, x, y, lado, color) => p.drawRectangle({x, y, width: lado, height: lado, color: tinta(color), borderColor: negro, borderWidth: .5});
+  // Muestra de color; con contorno (recintos con retorno) va blanca con un borde grueso de su color, como en el plano.
+  const muestra = (p, x, y, lado, color, contorno = false) => contorno ? p.drawRectangle({x: x + .8, y: y + .8, width: lado - 1.6, height: lado - 1.6, color: rgb(1, 1, 1), borderColor: tinta(color), borderWidth: 1.6})
+    : p.drawRectangle({x, y, width: lado, height: lado, color: tinta(color), borderColor: negro, borderWidth: .5});
   const paginas = []; let p, y;
   const nueva = () => { p = pdf.addPage([W, H]); paginas.push(p); y = H - 46; };
-  const total = info.anchos.reduce((s, a) => s + a, 0), anchos = info.anchos.map(a => a / total * util), xs = anchos.map((_, i) => mx + anchos.slice(0, i).reduce((s, a) => s + a, 0));
-  const cabecera = () => {
-    p.drawRectangle({x: mx, y: y - 20, width: util, height: 20, color: marca});
-    info.columnas.forEach((c, i) => p.drawText(cabe(c.toUpperCase(), anchos[i] - 10, 8, negrita), {x: xs[i] + 5, y: y - 13.5, size: 8, font: negrita, color: rgb(1, 1, 1)}));
-    y -= 20;
+  // Tabla con encabezado azul repetido en cada hoja: la de recintos (info) y, si hay, el resumen por categoría (info.resumen).
+  const tabla = (def, vacia = 'Sin recintos.') => {
+    const total = def.anchos.reduce((s, a) => s + a, 0), anchos = def.anchos.map(a => a / total * util), xs = anchos.map((_, i) => mx + anchos.slice(0, i).reduce((s, a) => s + a, 0));
+    const cabecera = () => {
+      p.drawRectangle({x: mx, y: y - 20, width: util, height: 20, color: marca});
+      def.columnas.forEach((c, i) => p.drawText(cabe(c.toUpperCase(), anchos[i] - 10, 8, negrita), {x: xs[i] + 5, y: y - 13.5, size: 8, font: negrita, color: rgb(1, 1, 1)}));
+      y -= 20;
+    };
+    cabecera();
+    for (const fila of def.filas) {
+      if (y - 18 < piso) { nueva(); p.drawText(cabe(`${info.piso} · ${info.titulo}`, util, 9, negrita), {x: mx, y, size: 9, font: negrita, color: negro}); y -= 10; cabecera(); }
+      fila.forEach((celda, i) => {
+        const conColor = celda && typeof celda === 'object', dx = conColor ? 17 : 5;
+        if (conColor) muestra(p, xs[i] + 5, y - 13, 8, celda.color, celda.contorno);
+        p.drawText(cabe(conColor ? celda.texto : celda, anchos[i] - dx - 5, 9, i === 0 ? negrita : normal), {x: xs[i] + dx, y: y - 12, size: 9, font: i === 0 ? negrita : normal, color: negro});
+      });
+      y -= 18; p.drawLine({start: {x: mx, y}, end: {x: W - mx, y}, thickness: .5, color: regla});
+    }
+    if (!def.filas.length) { p.drawText(vacia, {x: mx + 5, y: y - 12, size: 9, font: normal, color: gris}); y -= 18; }
   };
   // Encabezado: piso en grande, nombre del proyecto y sus datos.
   nueva();
@@ -130,26 +147,24 @@ export async function paginasProyecto(pdf, PDFLib, info, pie = {}) {
     p.drawText(limpio(rotulo), {x: mx, y, size: 9, font: negrita, color: negro});
     for (const l of partir(valor, util - 80, 9).slice(0, 3)) { p.drawText(l, {x: mx + 80, y, size: 9, font: normal, color: negro}); y -= 13; }
   }
-  // Simbología con cantidades, en una o más líneas.
-  y -= 4; let x = mx;
-  for (const e of info.leyenda) {
-    const texto = cabe(`${e.nombre} (${e.n})`, 220, 9), ancho = 9 + 5 + normal.widthOfTextAtSize(texto, 9) + 16;
-    if (x + ancho > W - mx && x > mx) { x = mx; y -= 15; }
-    muestra(p, x, y - 1.5, 9, e.color); p.drawText(texto, {x: x + 14, y, size: 9, font: normal, color: negro}); x += ancho;
+  if (info.resumen) {
+    // Resumen por categoría (recintos y m²) en vez de la simbología suelta; después la tabla de recintos.
+    y -= 6; p.drawText('Resumen', {x: mx, y, size: 10, font: negrita, color: negro}); y -= 8;
+    tabla(info.resumen, 'Sin categorías.');
+    y -= 22; if (y - 60 < piso) nueva();
+    p.drawText('Recintos', {x: mx, y, size: 10, font: negrita, color: negro}); y -= 8;
+  } else {
+    // Simbología con cantidades, en una o más líneas.
+    y -= 4; let x = mx;
+    for (const e of info.leyenda) {
+      const texto = cabe(`${e.nombre} (${e.n})`, 220, 9), ancho = 9 + 5 + normal.widthOfTextAtSize(texto, 9) + 16;
+      if (x + ancho > W - mx && x > mx) { x = mx; y -= 15; }
+      muestra(p, x, y - 1.5, 9, e.color, e.contorno); p.drawText(texto, {x: x + 14, y, size: 9, font: normal, color: negro}); x += ancho;
+    }
+    y -= 20;
   }
-  y -= 20;
   // Tabla.
-  cabecera();
-  for (const fila of info.filas) {
-    if (y - 18 < piso) { nueva(); p.drawText(cabe(`${info.piso} · ${info.titulo}`, util, 9, negrita), {x: mx, y, size: 9, font: negrita, color: negro}); y -= 10; cabecera(); }
-    fila.forEach((celda, i) => {
-      const conColor = celda && typeof celda === 'object', dx = conColor ? 17 : 5;
-      if (conColor) muestra(p, xs[i] + 5, y - 13, 8, celda.color);
-      p.drawText(cabe(conColor ? celda.texto : celda, anchos[i] - dx - 5, 9, i === 0 ? negrita : normal), {x: xs[i] + dx, y: y - 12, size: 9, font: i === 0 ? negrita : normal, color: negro});
-    });
-    y -= 18; p.drawLine({start: {x: mx, y}, end: {x: W - mx, y}, thickness: .5, color: regla});
-  }
-  if (!info.filas.length) { p.drawText('Sin recintos.', {x: mx + 5, y: y - 12, size: 9, font: normal, color: gris}); y -= 18; }
+  tabla(info);
   // Fuentes del plano, al final.
   if (pie.fuentes) { y -= 16; for (const l of partir('Fuentes: ' + pie.fuentes, util, 7.5)) { if (y < piso) nueva(); p.drawText(l, {x: mx, y, size: 7.5, font: normal, color: gris}); y -= 10; } }
   paginas.forEach((pagina, i) => {

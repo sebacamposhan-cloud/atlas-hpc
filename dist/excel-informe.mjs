@@ -29,8 +29,24 @@ export function libroInforme(info, {hoja = 'Informe', alcance = '', nota = ''} =
     const lineas = Math.max(1, Math.ceil(String(valor).length / Math.max(20, anchos.slice(1).reduce((s, a) => s + a, 0) * 1.1)));
     unir(fila([celda(rotulo, E.xf({fuente: 'negrita', alinear: 'arriba'})), celda(valor, E.xf({alinear: 'ajustar'}))], lineas > 1 ? 13.5 * lineas : null));
   }
+  // Resumen por categoría (info.resumen: {columnas, filas}, plano filtrado): la primera columna ocupa todas menos las dos
+  // últimas, donde van las cantidades. Reemplaza la simbología suelta; la última fila (total) va en negrita.
+  const leyenda = info.resumen ? [] : (info.leyenda || []).filter(e => e.n);
+  if (info.resumen?.filas?.length) {
+    fila([]);
+    const anchoNombre = Math.max(1, n - (info.resumen.columnas.length - 1));
+    const ubicar = celdas => [celdas[0], ...Array.from({length: anchoNombre - 1}, () => celda('', 0)), ...celdas.slice(1)];
+    const unirNombre = f => { if (anchoNombre > 1) merges.push(`A${f}:${letra(anchoNombre - 1)}${f}`); };
+    unirNombre(fila(ubicar(info.resumen.columnas.map((c, i) => celda(c, E.xf({fuente: 'cabeza', relleno: MARCA, alinear: i ? 'derecha' : 'medio'})))), 20));
+    info.resumen.filas.forEach((f, k) => {
+      const ultima = k === info.resumen.filas.length - 1;
+      unirNombre(fila(ubicar(f.map((v, i) => {
+        const color = v && typeof v === 'object' ? v.color : null, borde = {abajo: [ultima ? 'medium' : 'thin', ultima ? MARCA : REGLA], ...(color ? {izquierda: ['thick', hex(color)]} : {})};
+        return celda(color ? v.texto : v, E.xf({fuente: ultima || i === 0 ? 'negrita' : null, borde, alinear: color ? 'sangria' : i ? 'derecha' : 'izquierda'}));
+      }))));
+    });
+  }
   // Simbología con cantidades: el número sobre su color y el nombre al lado.
-  const leyenda = (info.leyenda || []).filter(e => e.n);
   if (leyenda.length) {
     fila([]);
     for (const e of leyenda) unir(fila([celda(e.n, E.xf({fuente: oscuro(e.color) ? 'blanca' : 'negrita', relleno: e.color, borde: {todo: ['thin', '000000']}, alinear: 'centro'})), celda(e.nombre, E.xf({alinear: 'medio'}))]));
@@ -108,7 +124,7 @@ const FUENTES = {
 };
 const ALINEAR = {
   medio: '<alignment vertical="center"/>', centro: '<alignment horizontal="center" vertical="center"/>',
-  arriba: '<alignment vertical="top"/>', ajustar: '<alignment vertical="top" wrapText="1"/>', sangria: '<alignment horizontal="left" indent="1"/>', izquierda: '<alignment horizontal="left"/>'
+  arriba: '<alignment vertical="top"/>', ajustar: '<alignment vertical="top" wrapText="1"/>', sangria: '<alignment horizontal="left" indent="1"/>', izquierda: '<alignment horizontal="left"/>', derecha: '<alignment horizontal="right"/>'
 };
 function estilos() {
   const fuentes = Object.keys(FUENTES), rellenos = ['none', 'gray125'], bordes = [''], xfs = ['0|0|0|'];
