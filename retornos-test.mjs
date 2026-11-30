@@ -17,7 +17,7 @@ for (const n of rutas) {
 const app = fs.readFileSync('dist/app.js', 'utf8'), disc = fs.readFileSync('dist/disciplines.mjs', 'utf8'), ws = fs.readFileSync('dist/workspace.mjs', 'utf8');
 assert.ok(disc.includes("next==='floors'&&!nivel.especialidades?'PAV'"));
 assert.ok(app.includes("const ruta=tipo==='fire'?nivel.planos?.comp:null;"));
-assert.ok(app.includes('retornoContorno') && app.includes('stroke="#e6007e"'));
+assert.ok(app.includes('retornoContorno') && app.includes('stroke="${COLOR_RETORNO}"') && fs.readFileSync('dist/filtro-exportar.mjs', 'utf8').includes("COLOR_RETORNO = '#e6007e'"));
 assert.ok(ws.includes('Recintos con retorno') && ws.includes('data-legend-key'));
 // Sin conexión: la lista va en la base, con las fichas del piso.
 assert.ok(fs.readFileSync('scripts/prepare-offline.mjs', 'utf8').includes('cielos|retornos)\\.json'));
